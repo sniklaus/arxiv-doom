@@ -16,8 +16,12 @@
 
 <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/kripken/ammo.js@master/builds/ammo.js"></script>
 
+<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.10.2/nipplejs.min.js"></script>
+
 <style type="text/css">
     #game {
+        touch-action:none !important;
+
         image-rendering:optimizeSpeed;             /* Legal fallback */
         image-rendering:-moz-crisp-edges;          /* Firefox        */
         image-rendering:-o-crisp-edges;            /* Opera          */
@@ -31,6 +35,16 @@
     #canvas {
         height:100% !important;
         width:100% !important;
+    }
+
+    @media (pointer:coarse) {
+        #game > div:nth-of-type(2) { 
+            display:none !important; 
+        }
+
+        #game > div:nth-of-type(3) { 
+            display:block !important; 
+        }
     }
 </style>
 
@@ -61,6 +75,12 @@
             <div style="background-color:#FFFFFF; bottom:11px; font-size:10px; left:50%; margin:0px 0px 0px -142px; padding:0px 4px 0px 4px; position:absolute; user-select:none;">
                 use <b>wasd</b> to move, <b>1/2/3</b> to switch weapons, and <b>click</b> to shoot
             </div>
+
+            <div style="display:none;">
+                <div style="bottom:18px; height:150px; left:18px; pointer-events:auto; position:absolute; width:150px;"></div>
+                <div style="bottom:18px; height:150px; pointer-events:auto; position:absolute; right:18px; width:150px;"></div>
+                <button type="button" style="background:rgba(190, 25, 25, 0.6); border:3px solid rgba(255, 255, 255, 0.6); border-radius:50%; bottom:168px; height:58px; pointer-events:auto; position:absolute; right:20px; width:58px;"></button>
+            </div>
         </div>
 
         <div id="papers">
@@ -87,12 +107,12 @@
             fltSum += objOption.fltWeight;
         }
 
-        let intChoice = -1;
         let fltChoice = Math.random() * fltSum;
+        let intChoice = 0;
 
-        while (fltChoice > 0.0) {
-            intChoice += 1;
+        while ((fltChoice >= objOptions[intChoice].fltWeight) && (intChoice < objOptions.length - 1)) {
             fltChoice -= objOptions[intChoice].fltWeight;
+            intChoice += 1;
         }
 
         return objOptions[intChoice].value;
@@ -165,7 +185,9 @@
         remove() {
             State.objScene.remove(this.objSceneobject);
 
-            State.objAmmoworld.removeRigidBody(this.objPhysics);
+            if (this.objPhysics !== null) {
+                State.objAmmoworld.removeRigidBody(this.objPhysics);
+            }
 
             State.objGameobjects = State.objGameobjects.filter((objGameobject) => { return objGameobject !== this; });
 
@@ -537,7 +559,7 @@
                                 objRoom: this,
                                 objPosition: new THREE.Vector3(fltX, 0.5 + (0.5 * this.props.fltHeight), fltZ),
                                 objRotation: new THREE.Vector3(0.0, 0.0, 0.0),
-                                objSize: new THREE.Vector3(0.5 * fltDiameter, this.props.fltHeight, 0.5 * fltDiameter),
+                                objSize: new THREE.Vector3(fltDiameter, this.props.fltHeight, fltDiameter),
                                 objMaterial: objPillarmat,
                                 strGeometry: strType,
                             });
@@ -622,7 +644,7 @@
                     fltMinheight: 7.0,
                     objBoxes: [
                         { fltX: 0.0, fltY: 2.5, fltZ: 0.0 },
-                        { fltX: 0.0, fltY: 2.5, fltZ: 0.0 },
+                        { fltX: 0.0, fltY: 5.5, fltZ: 0.0 },
                     ],
                 }, {
                     fltMinlength: 20.0,
@@ -861,7 +883,7 @@
                 for (let intRetry = 0; intRetry < 10; intRetry += 1) {
                     objPosition = new THREE.Vector3(randomBetween(-0.5 * this.props.fltWidth, 0.5 * this.props.fltWidth), 2.0, randomBetween(-0.5 * this.props.fltLength, 0.5 * this.props.fltLength));
 
-                    for (let objNearby of State.getGameobjectsInRange(objPosition, 1.5, null)) {
+                    for (let objNearby of State.getGameobjectsInRange(this.objSceneobject.localToWorld(objPosition.clone()), 1.5, null)) {
                         if (objNearby.objGameobject.props.objRoom === this) {
                             objPosition = null;
                         }
@@ -1046,7 +1068,7 @@
             super(props);
 
             if (this.props.strGeometry === 'cylinder') {
-                this.objSceneobject = new THREE.Mesh(new THREE.CylinderGeometry(this.props.objSize.x, this.props.objSize.z, this.props.objSize.y, 16), this.props.objMaterial);
+                this.objSceneobject = new THREE.Mesh(new THREE.CylinderGeometry(0.5 * this.props.objSize.x, 0.5 * this.props.objSize.z, this.props.objSize.y, 16), this.props.objMaterial);
                 this.objSceneobject.position.set(this.props.objPosition.x, this.props.objPosition.y, this.props.objPosition.z);
                 this.objSceneobject.rotation.set(this.props.objRotation.x, this.props.objRotation.y, this.props.objRotation.z);
 
@@ -1142,6 +1164,9 @@
                 if (this.boolBackward === true) { objDirection.z = -1.0; }
                 if (this.boolLeft === true) { objDirection.x = 1.0; }
                 if (this.boolRight === true) { objDirection.x = -1.0; }
+
+                if (typeof this.boolForward === 'number') { objDirection.z = this.boolForward; }
+                if (typeof this.boolLeft === 'number') { objDirection.x = this.boolLeft; }
 
                 this.objPhysics.applyCentralImpulse(new Ammo.btVector3(...State.objCamera.getWorldPosition(new THREE.Vector3()).clone().sub(State.objCamera.localToWorld(objDirection)).clone().multiply(new THREE.Vector3(3.0, 0.0, 3.0)).toArray()));
                 this.objPhysics.activate();
@@ -1284,6 +1309,9 @@
                     let objDirection = State.objPlayer.objSceneobject.position.clone().sub(this.objSceneobject.position).normalize();
                     let fltAngle = ((Math.atan2(objDirection.x, objDirection.z) - Math.atan2(this.objDirection.x, this.objDirection.z)) * (180.0 / Math.PI));
 
+                    if (fltAngle > 180.0) { fltAngle -= 360.0; }
+                    if (fltAngle < -180.0) { fltAngle += 360.0; }
+
                     if (Math.abs(fltAngle) < 90.0) {
                         let objOrigin = this.objSceneobject.position;
                         let objDirection = State.objPlayer.objSceneobject.position.clone().sub(objOrigin).normalize();
@@ -1293,7 +1321,7 @@
                         boolSpotted = (objHit !== null);
                     }
 
-                    if ((boolSpotted === true) || (this.objAnimation.strName === 'dying')) {
+                    if ((boolSpotted === true) || (this.objAnimation.strName === 'hurting')) {
                         if (this.objSceneobject.position.distanceToSquared(State.objPlayer.objSceneobject.position) < Math.pow(15.0, 2)) {
                             this.objAnimation.animation('attacking');
 
@@ -1329,6 +1357,9 @@
                 this.objAnimation.animation('attacking');
 
                 this.facePlayer();
+
+            } else if (this.objAnimation.strName === 'hurting') {
+                this.objAnimation.animation(this.props.strInit);
 
             }
 
@@ -2125,7 +2156,11 @@
                 let intDirections = Math.round(1.0 / this.props.objAnimations[this.strName].fltDirectional);
                 let objDirection = State.objPlayer.objSceneobject.position.clone().sub(this.props.objParent.objSceneobject.position).normalize();
                 let fltAngle = ((Math.atan2(objDirection.x, objDirection.z) - Math.atan2(this.props.objParent.objDirection.x, this.props.objParent.objDirection.z)) * (180.0 / Math.PI));
-                let intOffset = Math.floor((Math.abs(fltAngle) + (180.0 / intDirections)) / (360.0 / intDirections));
+
+                if (fltAngle > 180.0) { fltAngle -= 360.0; }
+                if (fltAngle < -180.0) { fltAngle += 360.0; }
+
+                let intOffset = Math.floor((Math.abs(fltAngle) + (180.0 / intDirections)) / (360.0 / intDirections)) % intDirections;
 
                 if (fltAngle < 0.0) { intOffset = (intDirections - intOffset) % intDirections; }
 
@@ -2222,7 +2257,7 @@
                         boolLoop: false,
                         fltDirectional: 0.0,
                         objFrames: [
-                            { fltU: 0.0, fltV: 12.0 / 12.0 },
+                            { fltU: 0.0, fltV: 11.0 / 12.0 },
                             { fltU: 0.0, fltV: 10.0 / 12.0 },
                             { fltU: 0.0, fltV: 8.0 / 12.0 },
                             { fltU: 0.0, fltV: 6.0 / 12.0 },
@@ -2340,7 +2375,7 @@
         }
 
         static stopGameloop() {
-            cancelTimeout(this.objGameloop); // cancelAnimationFrame(this.objGameloop);
+            clearTimeout(this.objGameloop); // cancelAnimationFrame(this.objGameloop);
         }
 
         static stepGameloop() {
@@ -2502,30 +2537,32 @@
 
     document.getElementById('game').addEventListener('click', function() {
         if (boolPointerlocked === false) {
-            document.getElementById('game').requestPointerLock();
+            if (window.matchMedia('(pointer:coarse)').matches === false) {
+                document.getElementById('game').requestPointerLock();
+            }
         }
 
-        if ((State.objPlayer.intHealth === 0) && (State.objPlayer.boolRespawnable === true)) {
+        if ((State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth === 0) && (State.objPlayer.boolRespawnable === true)) {
             State.objPlayer.boolRespawn = true;
         }
     });
 
     document.getElementById('game').addEventListener('mousedown', function() {
-        if ((boolPointerlocked === true) && (State.objPlayer.intHealth !== 0)) {
+        if ((boolPointerlocked === true) && (State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth !== 0)) {
             State.objPlayer.boolAttack = true;
         }
     });
 
     document.getElementById('game').addEventListener('mouseup', function() {
-        if ((boolPointerlocked === true) && (State.objPlayer.intHealth !== 0)) {
+        if ((boolPointerlocked === true) && (State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth !== 0)) {
             State.objPlayer.boolAttack = false;
         }
     });
 
     document.getElementById('game').addEventListener('mousemove', function(objEvent) {
-        if ((boolPointerlocked === true) && (State.objPlayer.intHealth !== 0)) {
-            State.objCamera.rotation.y -= objEvent.movementX * 0.005;
-            State.objCamera.rotation.x -= objEvent.movementY * 0.005 * State.fltAspect;
+        if ((boolPointerlocked === true) && (State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth !== 0)) {
+            State.objCamera.rotation.y -= objEvent.movementX * 0.002;
+            State.objCamera.rotation.x -= objEvent.movementY * 0.002 * State.fltAspect;
 
             State.objCamera.rotation.x = Math.min(State.objCamera.rotation.x, 0.5 * Math.PI);
             State.objCamera.rotation.x = Math.max(State.objCamera.rotation.x, -0.5 * Math.PI);
@@ -2537,7 +2574,7 @@
     });
 
     document.addEventListener('keydown', function(objEvent) {
-        if ((boolPointerlocked === true) && (State.objPlayer.intHealth !== 0)) {
+        if ((boolPointerlocked === true) && (State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth !== 0)) {
             if (objEvent.keyCode === 87) { State.objPlayer.boolForward = true; }
             if (objEvent.keyCode === 83) { State.objPlayer.boolBackward = true; }
             if (objEvent.keyCode === 65) { State.objPlayer.boolLeft = true; }
@@ -2550,7 +2587,7 @@
     });
 
     document.addEventListener('keyup', function(objEvent) {
-        if ((boolPointerlocked === true) && (State.objPlayer.intHealth !== 0)) {
+        if ((boolPointerlocked === true) && (State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth !== 0)) {
             if (objEvent.keyCode === 87) { State.objPlayer.boolForward = false; }
             if (objEvent.keyCode === 83) { State.objPlayer.boolBackward = false; }
             if (objEvent.keyCode === 65) { State.objPlayer.boolLeft = false; }
@@ -2558,6 +2595,81 @@
         }
     });
 
+
+    // ##########################################################
+
+
+    let objMovestick = nipplejs.create({
+        zone: jQuery('#game').find('div:nth-of-type(3)').children().get(0),
+        mode: 'static',
+        position: { left: '50%', bottom: '50%' },
+        color: 'white',
+        size: 120,
+    });
+
+    objMovestick.on('move', function(objEvent, objData) {
+        if ((State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth !== 0)) {
+            State.objPlayer.boolForward = objData.vector.y;
+            State.objPlayer.boolLeft = -objData.vector.x;
+        }
+    });
+
+    objMovestick.on('end', function() {
+        if ((State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth !== 0)) {
+            State.objPlayer.boolForward = false;
+            State.objPlayer.boolLeft = false;
+        }
+    });
+
+    let objCamerastick = nipplejs.create({
+        zone: jQuery('#game').find('div:nth-of-type(3)').children().get(1),
+        mode: 'static',
+        position: { left: '50%', bottom: '50%' },
+        color: 'white',
+        size: 120,
+    });
+
+    objCamerastick.on('move', function(objEvent, objData) {
+        if (objCamerastick.objInterval !== undefined) {
+            clearInterval(objCamerastick.objInterval);
+            objCamerastick.objInterval = undefined;
+        }
+
+        let interval = function() {
+            if ((State.objPlayer !== undefined) && (State.objPlayer !== null) && (State.objPlayer.intHealth !== 0)) {
+                State.objCamera.rotation.y -= objData.vector.x * objData.force * 0.035;
+                State.objCamera.rotation.x += objData.vector.y * objData.force * 0.035 * State.fltAspect;
+
+                State.objCamera.rotation.x = Math.min(State.objCamera.rotation.x, 0.5 * Math.PI);
+                State.objCamera.rotation.x = Math.max(State.objCamera.rotation.x, -0.5 * Math.PI);
+            }
+        };
+
+        interval();
+
+        objCamerastick.objInterval = setInterval(interval, 1000.0 / 60.0);
+    });
+
+    objCamerastick.on('end', function() {
+        clearInterval(objCamerastick.objInterval);
+        objCamerastick.objInterval = undefined;
+    });
+
+    for (let strEvent of ['pointerdown', 'pointerup', 'pointercancel', 'pointerleave']) {
+        jQuery('#game').find('div:nth-of-type(3)').children().get(2).addEventListener(strEvent, function(objEvent) {
+            if ((State.objPlayer === undefined) || (State.objPlayer === null)) {
+                return;
+            }
+
+            if ((State.objPlayer.intHealth === 0) && (State.objPlayer.boolRespawnable === true)) {
+                State.objPlayer.boolRespawn = true;
+            }
+
+            if (State.objPlayer.intHealth !== 0) {
+                State.objPlayer.boolAttack = strEvent === 'pointerdown' ? true : false;
+            }
+        });
+    }
 
     // ##########################################################
 

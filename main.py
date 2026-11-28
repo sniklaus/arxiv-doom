@@ -16,9 +16,13 @@ import urllib.request
 
 
 def get_composite(npySrc, npyTarget, intX, intY):
+    npyDst = npyTarget[intY:(intY + npySrc.shape[0]), intX:(intX + npySrc.shape[1]), :].astype(numpy.float32)
     npyAlpha = npySrc[:, :, 3:4].astype(numpy.float32) * (1.0 / 255.0)
 
-    npyComposed = ((npyTarget[intY:(intY + npySrc.shape[0]), intX:(intX + npySrc.shape[1]), :] * (1.0 - npyAlpha)) + npySrc).clip(0.0, 255.0).round().astype(numpy.uint8)
+    npyComposed = numpy.empty_like(npyDst)
+    npyComposed[:, :, 0:3] = (npyDst[:, :, 0:3] * (1.0 - npyAlpha)) + (npySrc[:, :, 0:3].astype(numpy.float32) * npyAlpha)
+    npyComposed[:, :, 3:4] = (npyDst[:, :, 3:4] * (1.0 - npyAlpha)) + npySrc[:, :, 3:4].astype(numpy.float32)
+    npyComposed = npyComposed.clip(0.0, 255.0).round().astype(numpy.uint8)
 
     npyOut = npyTarget.copy(); npyOut[intY:(intY + npySrc.shape[0]), intX:(intX + npySrc.shape[1]), :] = npyComposed
 
@@ -83,9 +87,9 @@ def get_spritesheet(npyFront, npyBack):
 
     intPadl = int(math.floor(0.5 * (intHeight - intWidth)))
     intPadr = int(math.ceil(0.5 * (intHeight - intWidth)))
-    npyFront = numpy.pad(npyFront, [(1, 1), (intPadl, intPadr), (0, 0)], 'constant', constant_values=[((255, 255, 255, 0), (255, 255, 255, 0)), ((255, 255, 255, 0), (255, 255, 255, 0)), (0, 0)])
-    npyBack = numpy.pad(npyBack, [(1, 1), (intPadl, intPadr), (0, 0)], 'constant', constant_values=[((255, 255, 255, 0), (255, 255, 255, 0)), ((255, 255, 255, 0), (255, 255, 255, 0)), (0, 0)])
-    npyRejected = numpy.pad(npyRejected, [(1, 1), (intPadl, intPadr), (0, 0)], 'constant', constant_values=[((255, 255, 255, 0), (255, 255, 255, 0)), ((255, 255, 255, 0), (255, 255, 255, 0)), (0, 0)])
+    npyFront = cv2.copyMakeBorder(src=npyFront, top=1, bottom=1, left=intPadl, right=intPadr, borderType=cv2.BORDER_CONSTANT, value=(255, 255, 255, 0))
+    npyBack = cv2.copyMakeBorder(src=npyBack, top=1, bottom=1, left=intPadl, right=intPadr, borderType=cv2.BORDER_CONSTANT, value=(255, 255, 255, 0))
+    npyRejected = cv2.copyMakeBorder(src=npyRejected, top=1, bottom=1, left=intPadl, right=intPadr, borderType=cv2.BORDER_CONSTANT, value=(255, 255, 255, 0))
 
     intWidth = npyFront.shape[1] and npyBack.shape[1]
     intHeight = npyFront.shape[0] and npyBack.shape[0]
@@ -119,7 +123,7 @@ def get_spritesheet(npyFront, npyBack):
         for fltScale in numpy.linspace(1.0, 0.7, 100).tolist():
             npyRotation = cv2.warpPerspective(src=npyRejected, M=numpy.matmul(get_scale(intWidth, intHeight, fltScale), npyHomo), dsize=(intWidth, intHeight), flags=cv2.INTER_LINEAR)
 
-            if npyRotation[0, :, :].sum().item() == 0.0:
+            if npyRotation[0, :, 3].sum().item() == 0.0:
                 break
             # end
         # end
@@ -128,7 +132,7 @@ def get_spritesheet(npyFront, npyBack):
             if npyRotation[intY, :, 3].sum() != 0:
                 intCrop = intHeight - intY - 1
 
-                npyRotation = numpy.concatenate([numpy.concatenate([numpy.full([intHeight - intY, intWidth, 3], 255, numpy.uint8), numpy.full([intHeight - intY, intWidth, 1], 0, numpy.uint8)], 2), npyRotation[:intY, :, :]], 0)
+                npyRotation = numpy.concatenate([numpy.concatenate([numpy.full([intCrop, intWidth, 3], 255, numpy.uint8), numpy.full([intCrop, intWidth, 1], 0, numpy.uint8)], 2), npyRotation[:(intY + 1), :, :]], 0)
 
                 break
             # end
